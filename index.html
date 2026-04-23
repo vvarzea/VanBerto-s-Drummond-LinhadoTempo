@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<title>VanBerto's — Linha do Tempo: Drummond 📜</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@700;900&display=swap" rel="stylesheet">
+<style>
+/* ═══════════════════════════════════════════════════
+   RESET & TOKENS
+═══════════════════════════════════════════════════ */
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+:root{
+  --bg:#0d0a04;
+  --gold:#f0c040;--gold2:#c8860a;
+  --green:#5dba6c;--red:#e05050;
+  --card-bg:linear-gradient(145deg,rgba(22,14,3,.98),rgba(12,7,1,.98));
+  --hud-h:52px;
+  --max-w:680px;
+  /* fluid spacing */
+  --sp:clamp(8px,2.5vw,14px);
+  --sp2:clamp(12px,3vw,22px);
+}
+
+html,body{
+  width:100%;height:100%;
+  background:var(--bg);
+  font-family:'Nunito',sans-serif;
+  color:#fff;
+  overflow:hidden; /* body never scrolls — gameArea handles it */
+}
+
+/* starfield bg */
+body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(ellipse at 15% 25%,rgba(240,192,64,.15),transparent 50%),
+    radial-gradient(ellipse at 85% 75%,rgba(160,100,20,.15),transparent 50%),
+    linear-gradient(160deg,#0a0600,#110900,#0d0700);}
+body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:
+    radial-gradient(1.5px 1.5px at 10% 20%,rgba(240,192,64,.55),transparent),
+    radial-gradient(1px 1px at 30% 60%,rgba(200,150,10,.40),transparent),
+    radial-gradient(2px 2px at 55% 12%,rgba(240,192,64,.45),transparent),
+    radial-gradient(1px 1px at 75% 40%,rgba(220,180,40,.45),transparent),
+    radial-gradient(1.5px 1.5px at 88% 8%,rgba(240,192,64,.50),transparent),
+    radial-gradient(1px 1px at 20% 85%,rgba(200,150,10,.40),transparent),
+    radial-gradient(2px 2px at 65% 80%,rgba(240,192,64,.35),transparent);
+  animation:twk 4s ease-in-out infinite alternate;}
+@keyframes twk{0%{opacity:.4;}100%{opacity:1;}}
+
+/* ═══════════════════════════════════════════════════
+   APP SHELL
+═══════════════════════════════════════════════════ */
+#app{
+  position:relative;z-index:1;
+  display:flex;flex-direction:column;
+  height:100vh;
+  height:100dvh;
+  overflow:hidden;
+}
+
+/* ═══════════════════════════════════════════════════
+   HUD
+═══════════════════════════════════════════════════ */
+#hud{
+  position:sticky;top:0;z-index:30;
+  flex-shrink:0;height:var(--hud-h);
+  display:flex;align-items:center;
+  padding:0 var(--sp);gap:var(--sp);
+  background:linear-gradient(180deg,rgba(14,9,0,.98),rgba(20,13,2,.95));
+  border-bottom:2px solid rgba(240,192,64,.22);
+  backdrop-filter:blur(14px);
+  box-shadow:0 2px 20px rgba(0,0,0,.5);
+}
+#progBar{
+  position:absolute;top:0;left:0;height:3px;
+  background:linear-gradient(90deg,#f0c040,#c8860a,#e0a020,#f0c040);
+  background-size:200% 100%;
+  animation:progGlow 3s ease infinite;
+  transition:width .5s ease;
+  box-shadow:0 0 10px rgba(240,192,64,.6);z-index:10;
+}
+@keyframes progGlow{0%{background-position:0% 50%;}50%{background-position:100% 50%;}100%{background-position:0% 50%;}}
+#hudL{display:flex;flex-direction:column;gap:1px;min-width:64px;}
+#scoreTxt{font-family:'Fredoka One',cursive;color:var(--gold);font-size:clamp(15px,4vw,20px);
+  text-shadow:0 0 12px rgba(240,192,64,.5);line-height:1;}
+#roundTxt{font-family:'Fredoka One',cursive;color:rgba(240,192,64,.6);font-size:clamp(11px,2.5vw,13px);}
+#hudM{flex:1;display:flex;justify-content:center;align-items:center;overflow:hidden;padding:0 4px;}
+#levelTxt{font-family:'Fredoka One',cursive;color:rgba(255,255,255,.55);
+  font-size:clamp(10px,2.5vw,13px);text-align:center;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+#hudR{display:flex;align-items:center;gap:6px;flex-shrink:0;}
+.hbtn{
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);
+  color:#fff;border-radius:9px;
+  width:40px;height:40px;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;
+  font-size:clamp(15px,3.5vw,17px);
+  transition:all .15s;touch-action:manipulation;
+}
+.hbtn:active{transform:scale(.88);}
+
+/* ═══════════════════════════════════════════════════
+   GAME AREA — mobile-first, scrollable
+═══════════════════════════════════════════════════ */
+#gameArea{
+  flex:1;
+  min-height:0; /* crucial: lets flex child shrink below content size so overflow-y works */
+  display:flex;flex-direction:column;align-items:center;
+  padding:var(--sp) var(--sp) 80px;
+  gap:var(--sp);
+  overflow-y:auto;
+  overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior-y:contain;
+}
+
+/* Ronda badge */
+#roundBadge{
+  font-family:'Fredoka One',cursive;
+  font-size:clamp(12px,3.2vw,15px);
+  color:var(--gold);
+  background:rgba(240,192,64,.08);
+  border:1px solid rgba(240,192,64,.22);
+  border-radius:20px;padding:5px 16px;letter-spacing:.4px;
+  white-space:nowrap;align-self:center;
+}
+
+/* Instrução */
+#instrBox{
+  width:100%;max-width:var(--max-w);
+  background:linear-gradient(160deg,rgba(28,18,4,.95),rgba(16,10,2,.95));
+  border:1.5px solid rgba(240,192,64,.20);border-radius:14px;
+  padding:9px 16px;text-align:center;
+  font-family:'Fredoka One',cursive;font-size:clamp(12px,3vw,15px);
+  color:rgba(255,255,255,.75);line-height:1.4;
+}
+
+/* Zona de drag (cartões a ordenar) */
+#cardsZone{
+  width:100%;max-width:var(--max-w);
+  display:flex;flex-direction:column;gap:7px;
+}
+
+/* Linha do tempo de destino */
+#timeline{
+  width:100%;max-width:var(--max-w);
+  background:linear-gradient(160deg,rgba(28,18,4,.97),rgba(16,10,2,.97));
+  border:2px solid rgba(240,192,64,.22);border-radius:18px;
+  padding:10px;
+  box-shadow:0 8px 32px rgba(0,0,0,.55),inset 0 1px 0 rgba(240,192,64,.07);
+}
+#tlHeader{
+  font-family:'Fredoka One',cursive;font-size:clamp(11px,2.8vw,13px);
+  color:rgba(240,192,64,.7);text-align:center;margin-bottom:10px;letter-spacing:.4px;
+}
+#tlSlots{display:flex;flex-direction:column;gap:6px;}
+
+/* Slot vazio */
+.tl-slot{
+  min-height:50px;
+  border:2px dashed rgba(240,192,64,.25);border-radius:12px;
+  display:flex;align-items:center;padding:7px 10px;gap:8px;
+  transition:all .2s;background:rgba(240,192,64,.03);
+  cursor:pointer;
+}
+.tl-slot.drag-over{
+  border-color:rgba(240,192,64,.9);
+  background:rgba(240,192,64,.12);
+  transform:scale(1.015);
+  box-shadow:0 0 0 2px rgba(240,192,64,.3);
+}
+.tl-slot.filled{border-style:solid;border-color:rgba(240,192,64,.30);background:rgba(240,192,64,.05);}
+.tl-slot.correct{border-color:#5dba6c!important;background:rgba(93,186,108,.10)!important;}
+.tl-slot.wrong{border-color:#e05050!important;background:rgba(224,80,80,.10)!important;}
+
+.correct-hint{
+  font-family:'Fredoka One',cursive;font-size:clamp(9px,2.2vw,11px);
+  color:rgba(93,186,108,.90);margin-top:4px;display:block;line-height:1.35;
+}
+.slot-num{
+  font-family:'Fredoka One',cursive;font-size:clamp(13px,3vw,15px);
+  color:rgba(240,192,64,.55);min-width:22px;text-align:center;flex-shrink:0;
+}
+.slot-content{flex:1;min-width:0;}
+.slot-empty-hint{
+  font-family:'Fredoka One',cursive;font-size:clamp(11px,2.5vw,12px);
+  color:rgba(255,255,255,.25);font-style:italic;
+  display:flex;align-items:center;min-height:34px;
+}
+
+/* Cartão de evento */
+.ev-card{
+  background:var(--card-bg);
+  border:2px solid rgba(240,192,64,.28);border-radius:13px;
+  padding:10px 12px;cursor:grab;
+  display:flex;align-items:center;gap:8px;
+  box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.05);
+  transition:transform .15s,box-shadow .15s,opacity .15s;
+  user-select:none;-webkit-user-select:none;
+  touch-action:pan-y;
+  min-width:0;
+  /* bigger tap target on mobile */
+  min-height:52px;
+}
+.ev-card:active{cursor:grabbing;}
+.ev-card.dragging{opacity:.35;transform:scale(.96);box-shadow:none;}
+.ev-card.placed{opacity:.22;pointer-events:none;border-style:dashed;filter:grayscale(.4);}
+.ev-card .ev-emoji{font-size:clamp(22px,5.5vw,28px);flex-shrink:0;line-height:1;}
+.ev-card .ev-text{
+  font-family:'Fredoka One',cursive;font-size:clamp(11px,2.8vw,14px);
+  color:rgba(255,255,255,.90);line-height:1.3;flex:1;min-width:0;word-break:break-word;
+}
+.ev-card .ev-year{
+  font-family:'Fredoka One',cursive;font-size:clamp(10px,2.5vw,14px);
+  color:transparent;flex-shrink:0;font-weight:900;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);
+  border-radius:8px;padding:3px 7px;letter-spacing:1px;
+  transition:all .4s;filter:blur(5px);white-space:nowrap;
+}
+.ev-card.revealed .ev-year{
+  color:rgba(240,192,64,.9);background:rgba(240,192,64,.12);
+  border-color:rgba(240,192,64,.30);filter:blur(0);
+}
+
+/* Mini cartão dentro do slot */
+.mini-card{display:flex;align-items:center;gap:8px;width:100%;min-width:0;}
+.mini-card .mc-emoji{font-size:clamp(16px,4vw,20px);flex-shrink:0;}
+.mini-card .mc-text{
+  font-family:'Fredoka One',cursive;font-size:clamp(10px,2.4vw,13px);
+  color:rgba(255,255,255,.85);line-height:1.3;flex:1;min-width:0;word-break:break-word;
+}
+.mini-card .mc-year{
+  font-family:'Fredoka One',cursive;font-size:clamp(11px,2.6vw,13px);
+  color:rgba(240,192,64,.8);flex-shrink:0;white-space:nowrap;font-weight:900;
+}
+.slot-check{font-size:clamp(15px,3.5vw,18px);flex-shrink:0;margin-left:3px;}
+
+/* Botão Verificar */
+#btnCheck{
+  width:100%;max-width:var(--max-w);
+  font-family:'Fredoka One',cursive;
+  background:linear-gradient(135deg,#7a5200,#c8860a,#e0a020);
+  border:none;color:#fff;
+  font-size:clamp(15px,4.5vw,19px);
+  padding:14px 20px;border-radius:50px;cursor:pointer;
+  box-shadow:0 6px 24px rgba(200,130,0,.45);
+  transition:transform .12s,box-shadow .12s;
+  touch-action:manipulation;letter-spacing:.3px;
+  position:relative;overflow:hidden;
+}
+#btnCheck::after{
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(255,255,255,.12),transparent);
+  border-radius:50px;
+}
+#btnCheck:hover{transform:translateY(-2px);box-shadow:0 10px 32px rgba(200,130,0,.55);}
+#btnCheck:active{transform:scale(.97);}
+#btnCheck:disabled{opacity:.35;cursor:default;transform:none;box-shadow:none;}
+
+/* Feedback */
+#feedbackRow{
+  font-family:'Fredoka One',cursive;font-size:clamp(13px,3.5vw,16px);
+  min-height:24px;text-align:center;transition:all .3s;
+  width:100%;max-width:var(--max-w);
+}
+#feedbackRow.ok{color:#5dba6c;}
+#feedbackRow.ng{color:#e05050;}
+
+/* ═══════════════════════════════════════════════════
+   VANBERTO — fixed bottom-left
+═══════════════════════════════════════════════════ */
+#vbCompanion{
+  display:none;
+  flex-direction:row;
+  align-items:center;gap:8px;
+  position:fixed;bottom:14px;left:8px;
+  z-index:50;pointer-events:none;
+}
+#vbBot{
+  width:clamp(36px,7vw,48px);
+  animation:vbf 3s ease-in-out infinite;
+  filter:drop-shadow(0 4px 10px rgba(240,192,64,.4));
+  flex-shrink:0;
+  align-self:flex-end;
+}
+@keyframes vbf{0%,100%{transform:translateY(0);}50%{transform:translateY(-6px);}}
+@keyframes vbd{0%{transform:translateY(0) rotate(0);}15%{transform:translateY(-14px) rotate(-12deg);}30%{transform:translateY(0);}45%{transform:translateY(-14px) rotate(12deg);}60%{transform:translateY(0);}80%{transform:translateY(-7px) rotate(-5deg);}100%{transform:translateY(0);}}
+@keyframes vbBlink{0%,92%,100%{transform:scaleY(0);}95%{transform:scaleY(1);}}
+@keyframes waveVB{0%{transform:rotate(0);}25%{transform:rotate(-18deg);}50%{transform:rotate(0);}75%{transform:rotate(-18deg);}100%{transform:rotate(0);}}
+#vbMsg{
+  background:rgba(18,10,2,.96);border:2px solid rgba(240,192,64,.42);
+  border-radius:14px;padding:8px 12px;
+  font-family:'Fredoka One',cursive;color:var(--gold);
+  font-size:clamp(10px,2.3vw,12px);
+  max-width:clamp(130px,32vw,190px);
+  line-height:1.5;
+  backdrop-filter:blur(12px);
+  box-shadow:0 4px 20px rgba(0,0,0,.6);
+  position:relative;
+}
+#vbMsg::before{
+  content:'';position:absolute;
+  left:-13px;top:50%;transform:translateY(-50%);
+  border-top:7px solid transparent;
+  border-bottom:7px solid transparent;
+  border-right:13px solid rgba(240,192,64,.42);
+}
+#vbMsg::after{
+  content:'';position:absolute;
+  left:-9px;top:50%;transform:translateY(-50%);
+  border-top:6px solid transparent;
+  border-bottom:6px solid transparent;
+  border-right:10px solid rgba(18,10,2,.96);
+}
+/* Hide speech bubble on small screens */
+@media(max-width:400px){#vbMsg{display:none;}}
+/* Hide VanBerto on mobile — blocks scroll */
+@media(max-width:768px){#vbCompanion{display:none!important;}}
+
+/* ═══════════════════════════════════════════════════
+   MODAIS
+═══════════════════════════════════════════════════ */
+.movl{
+  position:fixed;inset:0;z-index:80;
+  display:flex;align-items:flex-start;justify-content:center;
+  padding:clamp(8px,3vw,20px);
+  overflow-y:auto;overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;
+}
+.mbg{
+  position:fixed;inset:0;
+  background:rgba(8,5,1,.93);backdrop-filter:blur(14px);
+}
+.mcard{
+  position:relative;z-index:1;
+  background:linear-gradient(155deg,rgba(22,14,3,.98),rgba(12,7,1,.98));
+  border:2px solid rgba(240,192,64,.30);border-radius:22px;
+  padding:clamp(16px,5vw,28px) clamp(16px,5vw,36px);
+  text-align:center;
+  width:min(480px,calc(100vw - clamp(16px,6vw,40px)));
+  box-shadow:0 0 80px rgba(200,130,0,.10),0 20px 56px rgba(0,0,0,.65);
+  animation:mCardIn .3s cubic-bezier(.34,1.56,.64,1) both;
+  margin:auto;flex-shrink:0;
+}
+@keyframes mCardIn{from{transform:scale(.9) translateY(12px);opacity:0;}to{transform:scale(1) translateY(0);opacity:1;}}
+.mcard h2{
+  font-family:'Fredoka One',cursive;color:var(--gold);
+  font-size:clamp(18px,5.5vw,26px);
+  margin-bottom:8px;text-shadow:0 0 20px rgba(240,192,64,.5);
+  line-height:1.2;
+}
+.mcard p{
+  color:rgba(255,255,255,.60);
+  font-size:clamp(12px,3vw,14px);
+  line-height:1.7;margin-bottom:10px;
+}
+.bplay{
+  font-family:'Fredoka One',cursive;
+  background:linear-gradient(135deg,#7a5200,#c8860a);
+  border:none;color:#fff;
+  font-size:clamp(16px,4.5vw,20px);
+  padding:13px 36px;border-radius:50px;cursor:pointer;
+  box-shadow:0 6px 24px rgba(200,130,0,.45);
+  margin-top:10px;transition:transform .1s;
+  touch-action:manipulation;display:inline-block;
+  width:auto;max-width:100%;
+}
+.bplay:active{transform:scale(.96);}
+.bsec{
+  font-family:'Fredoka One',cursive;
+  background:rgba(255,255,255,.06);
+  border:1.5px solid rgba(255,255,255,.14);
+  color:rgba(255,255,255,.6);
+  font-size:clamp(12px,3.5vw,15px);
+  padding:9px 22px;border-radius:50px;cursor:pointer;
+  margin-top:8px;display:inline-block;
+  touch-action:manipulation;
+}
+.credit{color:rgba(255,255,255,.18);font-size:10px;margin-top:12px;font-family:'Fredoka One',cursive;}
+
+/* Bio box */
+.bio-box{
+  background:rgba(240,192,64,.06);border:1px solid rgba(240,192,64,.18);
+  border-radius:12px;padding:10px 13px;margin:10px 0 12px;text-align:left;
+}
+.bio-box .bio-title{
+  font-family:'Fredoka One',cursive;color:var(--gold);
+  font-size:clamp(12px,3vw,14px);margin-bottom:5px;display:block;
+}
+.bio-box p{
+  color:rgba(255,255,255,.65);
+  font-size:clamp(11px,2.8vw,13px);
+  line-height:1.7;margin-bottom:0;
+}
+
+/* Score ecrã de fim */
+.mscore{
+  font-family:'Fredoka One',cursive;
+  font-size:clamp(42px,12vw,62px);
+  color:var(--gold);text-shadow:0 0 30px rgba(240,192,64,.7);line-height:1;
+}
+#endStats{
+  display:flex;justify-content:center;
+  gap:clamp(12px,4vw,24px);
+  margin:10px 0 6px;flex-wrap:wrap;
+}
+.endStat{display:flex;flex-direction:column;align-items:center;gap:2px;}
+.endStat .es-val{
+  font-family:'Fredoka One',cursive;font-size:clamp(18px,5vw,24px);
+  color:var(--gold);text-shadow:0 0 10px rgba(240,192,64,.4);
+}
+.endStat .es-lbl{
+  font-family:'Fredoka One',cursive;font-size:clamp(9px,2vw,11px);
+  color:rgba(255,255,255,.45);text-transform:uppercase;letter-spacing:.5px;
+}
+
+/* Diff buttons */
+.diff-row{display:flex;gap:8px;justify-content:center;margin-bottom:12px;flex-wrap:wrap;}
+.dbtn{
+  font-family:'Fredoka One',cursive;font-size:clamp(11px,3vw,13px);
+  padding:8px 12px;border-radius:16px;
+  border:2px solid rgba(255,255,255,.12);
+  background:rgba(255,255,255,.05);color:rgba(255,255,255,.5);
+  cursor:pointer;transition:all .2s;
+  line-height:1.3;touch-action:manipulation;text-align:center;
+  flex:1;min-width:80px;max-width:140px;
+}
+.dbtn.on{border-color:var(--gold);color:var(--gold);background:rgba(240,192,64,.10);}
+
+/* Confetti */
+#confettiCanvas{position:fixed;inset:0;z-index:60;pointer-events:none;}
+
+/* Cartão selecionado (tap-to-place) */
+.ev-card.selected{
+  border-color:var(--gold)!important;
+  box-shadow:0 0 0 3px rgba(240,192,64,.45),0 8px 24px rgba(0,0,0,.6)!important;
+  transform:scale(1.03);
+}
+/* Slot pronto a receber */
+.tl-slot.slot-ready{
+  border-color:rgba(240,192,64,.7)!important;
+  background:rgba(240,192,64,.08)!important;
+  cursor:pointer;
+  animation:slotPulse 1s ease-in-out infinite;
+}
+@keyframes slotPulse{0%,100%{box-shadow:none;}50%{box-shadow:0 0 0 5px rgba(240,192,64,.15);}}
+/* Botão remover dentro do slot */
+.remove-hint{
+  flex-shrink:0;font-size:11px;font-family:'Fredoka One',cursive;
+  color:rgba(255,255,255,.22);background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.10);border-radius:6px;
+  padding:2px 6px;cursor:pointer;margin-left:4px;transition:all .15s;white-space:nowrap;
+}
+.tl-slot:hover .remove-hint,.tl-slot:focus .remove-hint{
+  color:rgba(224,80,80,.85);border-color:rgba(224,80,80,.3);background:rgba(224,80,80,.08);
+}
+/* Animação entrada de ronda */
+@keyframes roundFadeIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
+.round-entering{animation:roundFadeIn .3s ease both;}
+
+/* Float score */
+.float-txt{
+  position:fixed;font-family:'Fredoka One',cursive;
+  font-size:clamp(18px,5vw,28px);pointer-events:none;z-index:70;
+  text-shadow:0 0 18px currentColor,0 2px 0 rgba(0,0,0,.6);
+  animation:floatUp .9s ease-out both;
+}
+@keyframes floatUp{0%{opacity:1;transform:translateY(0) scale(1);}70%{opacity:1;transform:translateY(-55px) scale(1.15);}100%{opacity:0;transform:translateY(-85px) scale(.9);}}
+
+/* ── Modal Revisão ── */
+#reviewMod .mcard{width:min(540px,100%);}
+.review-list{display:flex;flex-direction:column;gap:7px;margin:10px 0;text-align:left;}
+.review-item{
+  display:flex;align-items:flex-start;gap:10px;
+  background:rgba(240,192,64,.05);border:1px solid rgba(240,192,64,.14);
+  border-radius:11px;padding:9px 11px;
+}
+.review-item .ri-num{
+  font-family:'Fredoka One',cursive;color:rgba(240,192,64,.45);
+  font-size:clamp(12px,3vw,14px);min-width:18px;padding-top:1px;flex-shrink:0;
+}
+.review-item .ri-emoji{font-size:clamp(17px,4vw,22px);flex-shrink:0;}
+.review-item .ri-body{flex:1;min-width:0;}
+.review-item .ri-year{
+  font-family:'Fredoka One',cursive;color:var(--gold);
+  font-size:clamp(13px,3.5vw,16px);font-weight:900;
+}
+.review-item .ri-text{
+  font-family:'Fredoka One',cursive;font-size:clamp(10px,2.6vw,13px);
+  color:rgba(255,255,255,.72);line-height:1.4;margin-top:2px;
+}
+
+/* ═══════════════════════════════════════════════════
+   BREAKPOINTS
+═══════════════════════════════════════════════════ */
+
+/* ── Extra small phones (≤360px) ── */
+@media(max-width:360px){
+  :root{--sp:6px;--hud-h:46px;}
+  #hud{padding:0 7px;gap:5px;}
+  .hbtn{width:36px;height:36px;}
+  .ev-card{padding:8px 9px;gap:6px;min-height:46px;}
+  .ev-card .ev-emoji{font-size:18px;}
+  .ev-card .ev-text{font-size:10px;}
+  .ev-card .ev-year{padding:2px 5px;font-size:10px;}
+  .tl-slot{padding:6px 7px;gap:5px;min-height:44px;}
+  .mini-card .mc-text{font-size:9px;}
+  .mcard{padding:14px;}
+  .bplay{padding:11px 24px;font-size:15px;}
+  .diff-row{gap:5px;}
+  .dbtn{padding:7px 8px;font-size:10px;min-width:70px;}
+  #instrBox{font-size:11px;padding:7px 10px;}
+  #tlSlots{gap:5px;}
+  #cardsZone{gap:6px;}
+}
+
+/* ── Landscape mobile (height < 500px) ── */
+@media(max-height:500px) and (orientation:landscape){
+  :root{--hud-h:40px;}
+  #gameArea{
+    flex-direction:row;flex-wrap:wrap;
+    align-items:flex-start;justify-content:center;
+    padding:8px 8px 8px;gap:8px;
+  }
+  #roundBadge,#instrBox,#feedbackRow,#btnCheck{
+    width:100%;flex-basis:100%;
+  }
+  #instrBox{display:none;}
+  #roundBadge{font-size:11px;padding:3px 10px;}
+  #cardsZone{flex:1;min-width:200px;max-width:45%;}
+  #timeline{flex:1;min-width:200px;max-width:48%;}
+  #vbCompanion{display:none!important;}
+  .ev-card{padding:7px 10px;min-height:44px;}
+  .ev-card .ev-emoji{font-size:18px;}
+  .tl-slot{min-height:40px;padding:5px 8px;}
+  .mcard{padding:12px 16px;}
+  .bio-box{display:none;}
+  .mcard h2{font-size:17px;margin-bottom:4px;}
+}
+
+/* ── Tablet (≥580px) ── */
+@media(min-width:580px){
+  #gameArea{padding:14px 14px 80px;}
+  #vbCompanion{bottom:16px;left:14px;}
+  .ev-card{padding:12px 16px;}
+  .tl-slot{min-height:58px;}
+  .mcard{padding:24px 32px;}
+  .bio-box p{font-size:13px;}
+}
+
+/* ── Desktop (≥880px) — grid layout ── */
+@media(min-width:880px){
+  :root{--max-w:900px;}
+
+  #gameArea{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    grid-template-rows:auto auto 1fr auto auto;
+    grid-template-areas:
+      "badge   badge"
+      "instr   instr"
+      "cards   timeline"
+      "fbrow   fbrow"
+      "check   check";
+    align-items:start;
+    padding:16px 24px 24px;
+    gap:12px 20px;
+    max-width:960px;
+    margin:0 auto;
+    width:100%;
+    /* reset flex centering */
+    align-content:start;
+  }
+
+  #roundBadge  { grid-area:badge;    justify-self:center; width:auto; }
+  #instrBox    { grid-area:instr;    width:100%; max-width:none; }
+  #cardsZone   { grid-area:cards;    width:100%; max-width:none;
+                 position:sticky; top:calc(var(--hud-h) + 12px); align-self:start; }
+  #timeline    { grid-area:timeline; width:100%; max-width:none; }
+  #feedbackRow { grid-area:fbrow;    width:100%; max-width:none; text-align:center; }
+  #btnCheck    { grid-area:check;    width:100%; max-width:none; }
+
+  #vbCompanion{bottom:20px;left:16px;}
+}
+</style>
+</head>
+<body>
+<canvas id="confettiCanvas"></canvas>
+<div id="app">
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="progBar" style="width:0%"></div>
+    <div id="hudL">
+      <div id="scoreTxt">⭐ 0</div>
+      <div id="roundTxt">Ronda 1/4</div>
+    </div>
+    <div id="hudM"><span id="levelTxt">Linha do Tempo</span></div>
+    <div id="hudR">
+      <button class="hbtn" id="btnSnd" title="Som">🔊</button>
+      <button class="hbtn" id="btnHome" title="Início">🏠</button>
+    </div>
+  </div>
+
+  <!-- GAME AREA -->
+  <div id="gameArea" style="display:none;">
+    <div id="roundBadge">📜 Ronda 1 — Ordena os eventos!</div>
+    <div id="instrBox">Arrasta os cartões para a linha do tempo 👉</div>
+    <div id="cardsZone"></div>
+    <div id="timeline">
+      <div id="tlHeader">📋 Coloca aqui os eventos por ordem cronológica</div>
+      <div id="tlSlots"></div>
+    </div>
+    <div id="feedbackRow"></div>
+    <button id="btnCheck">✅ Verificar</button>
+  </div>
+
+  <!-- VanBerto -->
+  <div id="vbCompanion">
+    <div id="vbBot">
+      <svg viewBox="0 0 80 90" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="vbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#e0f7ff"/><stop offset="100%" stop-color="#b3e8fc"/></linearGradient>
+          <linearGradient id="vvg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#00e5ff"/><stop offset="100%" stop-color="#00b8d9"/></linearGradient>
+        </defs>
+        <circle cx="40" cy="42" r="34" fill="rgba(0,229,255,.10)"/>
+        <rect x="18" y="32" width="44" height="30" rx="13" fill="url(#vbg)"/>
+        <circle cx="40" cy="48" r="7" fill="#78909c"/>
+        <rect x="22" y="10" width="36" height="26" rx="13" fill="url(#vbg)"/>
+        <rect x="26" y="15" width="28" height="16" rx="8" fill="url(#vvg)"/>
+        <rect x="26" y="15" width="28" height="16" rx="8" fill="#e0f7ff" opacity=".9" style="transform-origin:40px 23px;animation:vbBlink 5s ease-in-out infinite;"/>
+        <circle cx="33" cy="23" r="2.5" fill="#0f172a"/>
+        <circle cx="47" cy="23" r="2.5" fill="#0f172a"/>
+        <rect x="11" y="35" width="7" height="20" rx="3.5" fill="#cfd8dc"/>
+        <rect x="62" y="35" width="7" height="20" rx="3.5" fill="#cfd8dc" style="transform-origin:65.5px 35px;animation:waveVB 1.5s ease-in-out infinite;"/>
+        <rect x="22" y="60" width="12" height="8" rx="3" fill="#1f2937"/>
+        <rect x="46" y="60" width="12" height="8" rx="3" fill="#1f2937"/>
+      </svg>
+    </div>
+    <div id="vbMsg">Ordena os eventos<br>de Drummond! 📜</div>
+  </div>
+</div><!-- /#app -->
+
+<!-- MODAL INÍCIO -->
+<div class="movl" id="startMod">
+  <div class="mbg"></div>
+  <div class="mcard">
+    <div style="font-size:clamp(36px,10vw,52px);margin-bottom:4px;filter:drop-shadow(0 4px 14px rgba(240,192,64,.5));">🗺️</div>
+    <h2>Linha do Tempo<br>Francisco Ferreira Drummond</h2>
+
+    <div class="bio-box">
+      <span class="bio-title">👤 Quem foi Drummond?</span>
+      <p>Francisco Ferreira Drummond (1796–1858) foi historiador, paleógrafo, músico, organeiro e político, natural de São Sebastião, ilha Terceira. É considerado o primeiro historiador científico dos Açores, autor dos <em>Anais da Ilha Terceira</em>, obra monumental de 4 volumes.</p>
+    </div>
+
+    <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin:6px 0 10px;">
+      <div style="width:clamp(34px,8vw,48px);animation:vbf 3s ease-in-out infinite;flex-shrink:0;filter:drop-shadow(0 3px 8px rgba(0,229,255,.4))">
+        <svg viewBox="0 0 80 90" xmlns="http://www.w3.org/2000/svg">
+          <defs><linearGradient id="vbgS" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#e0f7ff"/><stop offset="100%" stop-color="#b3e8fc"/></linearGradient><linearGradient id="vvgS" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#00e5ff"/><stop offset="100%" stop-color="#00b8d9"/></linearGradient></defs>
+          <circle cx="40" cy="42" r="34" fill="rgba(0,229,255,.10)"/>
+          <rect x="18" y="32" width="44" height="30" rx="13" fill="url(#vbgS)"/>
+          <circle cx="40" cy="48" r="7" fill="#78909c"/>
+          <rect x="22" y="10" width="36" height="26" rx="13" fill="url(#vbgS)"/>
+          <rect x="26" y="15" width="28" height="16" rx="8" fill="url(#vvgS)"/>
+          <rect x="26" y="15" width="28" height="16" rx="8" fill="#e0f7ff" opacity=".9" style="transform-origin:40px 23px;animation:vbBlink 5s ease-in-out infinite;"/>
+          <circle cx="33" cy="23" r="2.5" fill="#0f172a"/><circle cx="47" cy="23" r="2.5" fill="#0f172a"/>
+          <line x1="40" y1="10" x2="40" y2="4" stroke="#00e5ff" stroke-width="2"/><circle cx="40" cy="3" r="2.5" fill="#00e5ff"/>
+          <rect x="11" y="35" width="7" height="20" rx="3.5" fill="#cfd8dc"/>
+          <rect x="62" y="35" width="7" height="20" rx="3.5" fill="#cfd8dc" style="transform-origin:65.5px 35px;animation:waveVB 1.5s ease-in-out infinite;"/>
+          <rect x="22" y="60" width="12" height="8" rx="3" fill="#1f2937"/><rect x="46" y="60" width="12" height="8" rx="3" fill="#1f2937"/>
+        </svg>
+      </div>
+      <div style="background:rgba(18,10,2,.90);border:1.5px solid rgba(240,192,64,.38);border-radius:13px;padding:8px 11px;font-family:'Fredoka One',cursive;color:#f0c040;font-size:clamp(11px,3vw,13px);max-width:min(220px,55vw);line-height:1.45;backdrop-filter:blur(10px);">
+        Olá! Sou o VanBerto's!<br>Ordena os eventos<br>da vida de Drummond!
+      </div>
+    </div>
+
+    <p>Arrasta os cartões para a ordem cronológica certa.<br>Escolhe o teu ciclo de escolaridade!</p>
+    <div class="diff-row">
+      <button class="dbtn on" id="d1" onclick="setDiff(1)">🌱 1.º Ciclo<br><small>3 ev · 3 rondas</small></button>
+      <button class="dbtn"    id="d2" onclick="setDiff(2)">📘 2.º Ciclo<br><small>4 ev · 4 rondas</small></button>
+      <button class="dbtn"    id="d3" onclick="setDiff(3)">📗 3.º Ciclo<br><small>5 ev · 4 rondas</small></button>
+    </div>
+    <button class="bplay" onclick="startGame()">🎮 Jogar!</button>
+    <p class="credit">Professora Vanda Várzea</p>
+  </div>
+</div>
+
+<!-- MODAL SABIAS QUE -->
+<div class="movl" id="factMod" style="display:none;">
+  <div class="mbg"></div>
+  <div class="mcard">
+    <div style="font-size:36px;margin-bottom:6px;" id="factEmoji">📖</div>
+    <h2 id="factTitle">Sabias que…?</h2>
+    <p style="line-height:1.8;margin-bottom:14px;" id="factText"></p>
+    <button class="bplay" onclick="closeFact()">Continuar ▶</button>
+  </div>
+</div>
+
+<!-- MODAL FIM -->
+<div class="movl" id="endMod" style="display:none;">
+  <div class="mbg"></div>
+  <div class="mcard">
+    <div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:6px;">
+      <div style="width:clamp(34px,8vw,48px);flex-shrink:0;filter:drop-shadow(0 3px 8px rgba(0,229,255,.4));animation:vbf 3s ease-in-out infinite;">
+        <svg viewBox="0 0 80 90" xmlns="http://www.w3.org/2000/svg">
+          <defs><linearGradient id="vbgE" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#e0f7ff"/><stop offset="100%" stop-color="#b3e8fc"/></linearGradient><linearGradient id="vvgE" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#00e5ff"/><stop offset="100%" stop-color="#00b8d9"/></linearGradient></defs>
+          <circle cx="40" cy="42" r="34" fill="rgba(0,229,255,.10)"/>
+          <rect x="18" y="32" width="44" height="30" rx="13" fill="url(#vbgE)"/>
+          <circle cx="40" cy="48" r="7" fill="#78909c"/>
+          <rect x="22" y="10" width="36" height="26" rx="13" fill="url(#vbgE)"/>
+          <rect x="26" y="15" width="28" height="16" rx="8" fill="url(#vvgE)"/>
+          <rect x="26" y="15" width="28" height="16" rx="8" fill="#e0f7ff" opacity=".9" style="transform-origin:40px 23px;animation:vbBlink 5s ease-in-out infinite;"/>
+          <circle cx="33" cy="23" r="2.5" fill="#0f172a"/><circle cx="47" cy="23" r="2.5" fill="#0f172a"/>
+          <line x1="40" y1="10" x2="40" y2="4" stroke="#00e5ff" stroke-width="2"/><circle cx="40" cy="3" r="2.5" fill="#00e5ff"/>
+          <rect x="11" y="35" width="7" height="20" rx="3.5" fill="#cfd8dc"/>
+          <rect x="62" y="35" width="7" height="20" rx="3.5" fill="#cfd8dc" style="transform-origin:65.5px 35px;animation:waveVB 1.5s ease-in-out infinite;"/>
+          <rect x="22" y="60" width="12" height="8" rx="3" fill="#1f2937"/><rect x="46" y="60" width="12" height="8" rx="3" fill="#1f2937"/>
+        </svg>
+      </div>
+      <div id="endVbMsg" style="background:rgba(18,10,2,.90);border:1.5px solid rgba(240,192,64,.38);border-radius:13px;padding:8px 11px;font-family:'Fredoka One',cursive;color:#f0c040;font-size:clamp(11px,3vw,13px);max-width:min(200px,50vw);line-height:1.45;backdrop-filter:blur(10px);">Boa tentativa! 👍</div>
+    </div>
+    <h2 id="endTitle">Missão concluída!</h2>
+    <div id="endEmoji" style="font-size:clamp(32px,9vw,50px);margin:4px 0;">🏆</div>
+    <div class="mscore" id="endScore">0</div>
+    <div id="endStats">
+      <div class="endStat"><div class="es-val" id="esPct">0%</div><div class="es-lbl">Precisão</div></div>
+      <div class="endStat"><div class="es-val" id="esRounds">0/4</div><div class="es-lbl">Rondas</div></div>
+      <div class="endStat"><div class="es-val" id="esTime">0:00</div><div class="es-lbl">Tempo</div></div>
+    </div>
+    <p id="endTxt" style="margin-top:4px;"></p>
+    <button class="bplay" onclick="startGame()">🔄 Jogar outra vez</button>
+    <br><button class="bsec" onclick="showReview()">📋 Ver linha do tempo completa</button>
+    <br><button class="bsec" onclick="showStart()">🏠 Início</button>
+    <p class="credit">Professora Vanda Várzea</p>
+  </div>
+</div>
+
+<!-- MODAL REVISÃO -->
+<div class="movl" id="reviewMod" style="display:none;">
+  <div class="mbg" onclick="closeReview()"></div>
+  <div class="mcard" style="background:linear-gradient(155deg,rgba(10,16,8,.99),rgba(5,10,4,.99));border-color:rgba(93,186,108,.30);">
+    <div style="font-size:34px;margin-bottom:4px;">📋</div>
+    <h2 style="color:#5dba6c!important;">Linha do Tempo Completa</h2>
+    <p style="color:rgba(255,255,255,.52);font-size:clamp(11px,2.8vw,13px);margin-bottom:4px;">Todos os eventos por ordem cronológica</p>
+    <div class="review-list" id="reviewList"></div>
+    <button class="bplay" style="background:linear-gradient(135deg,#166534,#16a34a);margin-top:8px;" onclick="closeReview()">✅ Fechar</button>
+  </div>
+</div>
+
+<script>
+// ─── SONS ─────────────────────────────────────────────────────────────────────
+let _ac=null,sndOn=true;
+function getAC(){if(!_ac)_ac=new(window.AudioContext||window.webkitAudioContext)();return _ac;}
+function playTone(freq,dur,type,vol,slideTo){
+  if(!sndOn)return;
+  try{const ac=getAC();if(ac.state==='suspended')ac.resume();
+    const o=ac.createOscillator(),g=ac.createGain();
+    o.type=type||'square';o.frequency.setValueAtTime(freq,ac.currentTime);
+    if(slideTo)o.frequency.exponentialRampToValueAtTime(Math.max(1,slideTo),ac.currentTime+dur);
+    g.gain.setValueAtTime(0.0001,ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(vol||.09,ac.currentTime+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001,ac.currentTime+dur);
+    o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+dur+0.02);
+  }catch(e){}}
+function sndDrop(){playTone(440,.07,'square',.07,600);}
+function sndCorrect(){playTone(523,.08,'square',.08,659);setTimeout(()=>playTone(659,.08,'square',.08,784),80);setTimeout(()=>playTone(784,.14,'square',.09,1046),160);}
+function sndWrong(){playTone(220,.12,'sawtooth',.08,160);setTimeout(()=>playTone(160,.18,'sawtooth',.08,130),130);}
+function sndPerfect(){const n=[523,659,784,1046,988,784,1046,1318];n.forEach((f,i)=>setTimeout(()=>playTone(f,.08,'square',.08,f*1.12),i*80));}
+function sndWin(){sndPerfect();}
+
+// ─── DADOS ────────────────────────────────────────────────────────────────────
+const EVENTS_C1=[
+  {year:1796,emoji:"👶",text:"Drummond nasceu em São Sebastião, ilha Terceira"},
+  {year:1803,emoji:"🎵",text:"Aprendeu música com o seu tio"},
+  {year:1811,emoji:"⛪",text:"Tornou-se organista de uma igreja aos 15 anos"},
+  {year:1822,emoji:"🗳️",text:"Começou a trabalhar na câmara da sua vila"},
+  {year:1836,emoji:"🏛️",text:"Foi presidente da câmara de São Sebastião"},
+  {year:1846,emoji:"📝",text:"Publicou a sua primeira obra sobre a Praia da Vitória"},
+  {year:1850,emoji:"📖",text:"Publicou o primeiro livro grande sobre a história da ilha"},
+  {year:1856,emoji:"📗",text:"Publicou mais um volume do seu livro de história"},
+  {year:1858,emoji:"🕯️",text:"Drummond faleceu em São Sebastião"},
+  {year:1951,emoji:"🗿",text:"Foi inaugurado um monumento em sua homenagem"},
+];
+const EVENTS_C2=[
+  {year:1796,emoji:"👶",text:"Drummond nasce a 21 de janeiro em São Sebastião, ilha Terceira"},
+  {year:1803,emoji:"🎵",text:"Começa a aprender música com o tio Francisco Machado Drummond"},
+  {year:1811,emoji:"⛪",text:"Com 15 anos, é nomeado organista da Igreja Paroquial da Praia da Vitória"},
+  {year:1822,emoji:"🗳️",text:"É eleito secretário da câmara de São Sebastião"},
+  {year:1836,emoji:"🏛️",text:"É eleito Presidente da câmara de São Sebastião, cargo que ocupa três anos"},
+  {year:1845,emoji:"🔍",text:"É contratado para transcrever livros em letra gótica nos arquivos de Angra do Heroísmo"},
+  {year:1850,emoji:"📖",text:"Publica o Volume I dos Anais da Ilha Terceira"},
+  {year:1856,emoji:"📗",text:"Publica o Volume II dos Anais da Ilha Terceira"},
+  {year:1858,emoji:"🕯️",text:"Falece a 9 de novembro, em São Sebastião, com 62 anos incompletos"},
+  {year:1859,emoji:"📘",text:"É publicado postumamente o Volume III dos Anais"},
+  {year:1864,emoji:"📙",text:"É publicado postumamente o Volume IV dos Anais"},
+  {year:1951,emoji:"🗿",text:"É inaugurado um monumento no Rossio de São Sebastião"},
+];
+const EVENTS_C3=[
+  {year:1796,emoji:"👶",text:"Nasce a 21 de janeiro em São Sebastião, Terceira, numa família ligada à governança local"},
+  {year:1803,emoji:"🎵",text:"Inicia a formação musical com o tio Francisco Machado Drummond, revelando aptidão para o órgão"},
+  {year:1811,emoji:"⛪",text:"Com 15 anos, é nomeado organista da Igreja Paroquial da Praia da Vitória, cargo que mantém até à morte"},
+  {year:1822,emoji:"🗳️",text:"É eleito secretário da câmara de São Sebastião, iniciando carreira político-administrativa"},
+  {year:1832,emoji:"✍️",text:"Inicia a compilação sistemática de fontes primárias para os Anais da Ilha Terceira"},
+  {year:1836,emoji:"🏛️",text:"É eleito Presidente da câmara de São Sebastião, cargo que ocupa durante três anos"},
+  {year:1839,emoji:"⚖️",text:"É eleito Procurador à Junta Geral dos Açores, defendendo os interesses do município"},
+  {year:1845,emoji:"🔍",text:"É contratado pela câmara de Angra para transcrever os seus livros em letra gótica medieval; oferece o manuscrito dos Anais à câmara"},
+  {year:1850,emoji:"📖",text:"Publica o Volume I dos Anais, cobrindo a história da Terceira desde a sua descoberta até 1832"},
+  {year:1856,emoji:"📗",text:"Publica o Volume II dos Anais da Ilha Terceira"},
+  {year:1858,emoji:"🕯️",text:"Falece a 9 de novembro, com 62 anos incompletos, na Travessa da Misericórdia, São Sebastião"},
+  {year:1859,emoji:"📘",text:"Publicado postumamente o Volume III dos Anais da Ilha Terceira"},
+  {year:1864,emoji:"📙",text:"Publicado postumamente o Volume IV dos Anais, completando a obra monumental"},
+  {year:1951,emoji:"🗿",text:"Inaugurado monumento no Rossio de São Sebastião pela Câmara Municipal de Angra do Heroísmo"},
+];
+const CYCLE_CONFIG={
+  1:{pool:EVENTS_C1,evPerRound:3,rounds:3},
+  2:{pool:EVENTS_C2,evPerRound:4,rounds:4},
+  3:{pool:EVENTS_C3,evPerRound:5,rounds:4},
+};
+const CYCLE_LABELS={1:'1.º Ciclo',2:'2.º Ciclo',3:'3.º Ciclo'};
+
+const FACTS=[
+  {emoji:"🎵",title:"Músico e Organeiro",text:"Drummond não era apenas músico — era também organeiro! Construía e reparava órgãos de tubos na ilha Terceira, uma arte muito rara na sua época."},
+  {emoji:"📜",title:"Os Anais da Ilha Terceira",text:"O manuscrito original dos Anais tem 1420 páginas e 510 documentos históricos! Drummond ofereceu-o à Câmara de Angra do Heroísmo sem pedir nada em troca, em 1845."},
+  {emoji:"🔍",title:"Mestre em Letra Gótica",text:"Drummond sabia ler documentos escritos em letra gótica medieval — uma habilidade tão rara que a câmara de Angra o contratou, em 1845, para transcrever os seus livros mais antigos."},
+  {emoji:"🏆",title:"O Primeiro Historiador Científico",text:"O historiador Reis Leite chamou a Drummond o primeiro historiador científico dos Açores, pela forma rigorosa e metódica como consultava e citava as fontes originais."},
+  {emoji:"💧",title:"Água para a Vila",text:"Enquanto presidente da câmara, Drummond garantiu a captação das nascentes do Cabrito para trazer água potável a São Sebastião — a maior obra hidráulica da Terceira da sua época."},
+  {emoji:"🏫",title:"O Patrono da Escola",text:"Francisco Ferreira Drummond nasceu a 21 de janeiro de 1796 em São Sebastião, ilha Terceira. Hoje uma escola em Angra do Heroísmo leva o seu nome, honrando o seu legado cultural."},
+  {emoji:"📚",title:"Quatro Volumes de História",text:"Os Anais da Ilha Terceira têm quatro volumes, publicados em 1850, 1856, 1859 e 1864. Só os dois primeiros foram publicados em vida; os volumes III e IV foram publicados postumamente."},
+  {emoji:"🏛️",title:"Homem de Múltiplos Talentos",text:"Drummond foi secretário de câmara, presidente da câmara, procurador à Junta Geral dos Açores, provedor da Santa Casa da Misericórdia, organista, organeiro, paleógrafo e historiador!"},
+];
+
+// ─── ESTADO ───────────────────────────────────────────────────────────────────
+let diff=1,score=0,currentRound=0,totalRounds=3;
+let roundEvents=[],roundCorrect=[],slotFilled=[];
+let totalCorrect=0,totalEvents=0,gameStartTime=0;
+let roundsData=[],factQueue=[],onFactDone=null;
+
+function setDiff(d){diff=d;[1,2,3].forEach(i=>document.getElementById('d'+i).classList.toggle('on',i===d));}
+
+// ─── NAVEGAÇÃO ────────────────────────────────────────────────────────────────
+function showStart(){
+  document.getElementById('startMod').style.display='flex';
+  ['endMod','reviewMod'].forEach(id=>document.getElementById(id).style.display='none');
+  document.getElementById('gameArea').style.display='none';
+  document.getElementById('vbCompanion').style.display='none';
+}
+function startGame(){
+  ['startMod','endMod','reviewMod'].forEach(id=>document.getElementById(id).style.display='none');
+  document.getElementById('gameArea').style.display='flex';
+  document.getElementById('vbCompanion').style.display='flex';
+  const cfg=CYCLE_CONFIG[diff];
+  score=0;currentRound=0;totalCorrect=0;totalEvents=0;roundsData=[];
+  totalRounds=cfg.rounds;
+  gameStartTime=Date.now();
+  factQueue=shuffle([...FACTS]);
+  updateHUD();
+  buildRound();
+}
+
+// ─── CONSTRUIR RONDA ──────────────────────────────────────────────────────────
+function buildRound(){
+  const cfg=CYCLE_CONFIG[diff];
+  const evCount=cfg.evPerRound;
+  const pool=cfg.pool;
+  const usedYears=roundsData.flatMap(r=>r.events.map(e=>e.year));
+  const available=pool.filter(e=>!usedYears.includes(e.year));
+  const source=available.length>=evCount?available:pool;
+  const sorted=[...source].sort((a,b)=>a.year-b.year);
+  const step=Math.max(1,Math.floor(sorted.length/evCount));
+  const picked=[];
+  for(let i=0;i<evCount&&i<sorted.length;i++){
+    const base=i*step;
+    const offset=Math.floor(Math.random()*Math.min(step,sorted.length-base));
+    const idx=Math.min(base+offset,sorted.length-1);
+    if(!picked.find(p=>p.year===sorted[idx].year)) picked.push(sorted[idx]);
+  }
+  for(const e of sorted){if(picked.length>=evCount)break;if(!picked.find(p=>p.year===e.year))picked.push(e);}
+  roundCorrect=picked.slice(0,evCount).sort((a,b)=>a.year-b.year);
+  roundEvents=shuffle([...roundCorrect]);
+  slotFilled=new Array(evCount).fill(null);
+  totalEvents+=evCount;
+  renderRound();
+  vbSay('Ordena os '+evCount+' eventos! 📜');
+}
+
+function shuffle(arr){const a=[...arr];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+
+// ─── RENDER ───────────────────────────────────────────────────────────────────
+function renderRound(){
+  // limpar estado da ronda anterior
+  selectedCard=null;
+  document.getElementById('tlSlots').style.pointerEvents='';
+  document.getElementById('cardsZone').style.pointerEvents='';
+
+  const evCount=roundCorrect.length;
+  document.getElementById('roundBadge').textContent=`📜 ${CYCLE_LABELS[diff]} — Ronda ${currentRound+1}/${totalRounds}`;
+  document.getElementById('feedbackRow').textContent='';
+  document.getElementById('feedbackRow').className='';
+  const btn=document.getElementById('btnCheck');
+  btn.disabled=true;
+  btn.textContent=`${evCount} evento${evCount!==1?'s':''} por colocar…`;
+  document.getElementById('gameArea').scrollTop=0;
+
+  const zone=document.getElementById('cardsZone');
+  zone.innerHTML='';
+  roundEvents.forEach((ev,i)=>{
+    const card=document.createElement('div');
+    card.className='ev-card';card.dataset.idx=i;card.dataset.year=ev.year;
+    card.innerHTML=`<span class="ev-emoji">${ev.emoji}</span><span class="ev-text">${ev.text}</span><span class="ev-year">${ev.year}</span>`;
+    setupDrag(card);zone.appendChild(card);
+  });
+
+  const tlSlots=document.getElementById('tlSlots');
+  tlSlots.innerHTML='';
+  for(let i=0;i<evCount;i++){
+    const slot=document.createElement('div');
+    slot.className='tl-slot';slot.dataset.slot=i;
+    slot.innerHTML=`<span class="slot-num">${i+1}.</span><span class="slot-content"><span class="slot-empty-hint">Toca aqui para colocar…</span></span>`;
+    setupDropZone(slot);tlSlots.appendChild(slot);
+  }
+  // animação de entrada
+  document.querySelectorAll('.ev-card,.tl-slot').forEach((el,i)=>{
+    el.style.animationDelay=`${i*35}ms`;
+    el.classList.add('round-entering');
+    el.addEventListener('animationend',()=>{
+      el.classList.remove('round-entering');el.style.animationDelay='';
+    },{once:true});
+  });
+}
+
+// ─── DRAG & DROP + TAP-TO-PLACE ───────────────────────────────────────────────
+let dragSrc=null,ghostEl=null,selectedCard=null;
+
+function setupDrag(card){
+  card.addEventListener('dragstart',e=>{
+    clearSelection();
+    dragSrc=card;card.classList.add('dragging');
+    e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',card.dataset.idx);
+  });
+  card.addEventListener('dragend',()=>{card.classList.remove('dragging');dragSrc=null;});
+  card.draggable=true;
+  // passive:true on touchstart so scroll isn't blocked; we only preventDefault inside move when drag threshold is exceeded
+  card.addEventListener('touchstart',onTouchStart,{passive:true});
+  card.addEventListener('touchmove',onTouchMove,{passive:false});
+  card.addEventListener('touchend',onTouchEnd,{passive:false});
+  card.addEventListener('click',()=>onCardClick(card));
+}
+
+function onCardClick(card){
+  if(card.classList.contains('placed'))return;
+  if(selectedCard===card){clearSelection();return;}
+  clearSelection();
+  selectedCard=card;
+  card.classList.add('selected');
+  document.querySelectorAll('.tl-slot:not(.filled)').forEach(s=>s.classList.add('slot-ready'));
+  vbSay('Agora toca num slot para colocar! 👇');
+}
+
+function clearSelection(){
+  if(selectedCard)selectedCard.classList.remove('selected');
+  selectedCard=null;
+  document.querySelectorAll('.tl-slot').forEach(s=>s.classList.remove('slot-ready'));
+}
+
+function setupDropZone(slot){
+  slot.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='move';slot.classList.add('drag-over');});
+  slot.addEventListener('dragleave',()=>slot.classList.remove('drag-over'));
+  slot.addEventListener('drop',e=>{
+    e.preventDefault();slot.classList.remove('drag-over');
+    if(!dragSrc)return;dropCardInSlot(dragSrc,slot);
+  });
+  slot.addEventListener('click',()=>{
+    if(selectedCard){
+      dropCardInSlot(selectedCard,slot);
+      clearSelection();
+    } else if(slot.classList.contains('filled')){
+      returnFromSlot(parseInt(slot.dataset.slot));
+    }
+  });
+}
+
+function dropCardInSlot(card,slot){
+  const slotIdx=parseInt(slot.dataset.slot);
+  const cardIdx=parseInt(card.dataset.idx);
+  const ev=roundEvents[cardIdx];
+  if(slotFilled[slotIdx]!==null) returnCardToZone(slotFilled[slotIdx]);
+  card.classList.add('placed');
+  slotFilled[slotIdx]=cardIdx;
+  slot.classList.add('filled');
+  slot.classList.remove('correct','wrong','slot-ready','drag-over');
+  slot.querySelector('.slot-content').innerHTML=
+    `<div class="mini-card"><span class="mc-emoji">${ev.emoji}</span><span class="mc-text">${ev.text}</span><span class="mc-year">${ev.year}</span></div><span class="remove-hint">✕ remover</span>`;
+  sndDrop();checkAllFilled();
+}
+
+function returnFromSlot(slotIdx){
+  const cardIdx=slotFilled[slotIdx];
+  if(cardIdx===null)return;
+  returnCardToZone(cardIdx);
+  slotFilled[slotIdx]=null;
+  const slot=document.querySelector(`.tl-slot[data-slot="${slotIdx}"]`);
+  if(slot){
+    slot.classList.remove('filled','correct','wrong');
+    slot.querySelector('.slot-content').innerHTML='<span class="slot-empty-hint">Toca aqui para colocar…</span>';
+  }
+  checkAllFilled();
+}
+
+function returnCardToZone(cardIdx){
+  const card=document.querySelector(`.ev-card[data-idx="${cardIdx}"]`);
+  if(card)card.classList.remove('placed');
+}
+
+function checkAllFilled(){
+  const filled=slotFilled.filter(v=>v!==null).length;
+  const total=slotFilled.length;
+  const btn=document.getElementById('btnCheck');
+  if(filled===total){
+    btn.disabled=false;
+    btn.textContent='✨ Verificar';
+    vbSay('Verifica a tua resposta! ✅');
+  } else {
+    btn.disabled=true;
+    const left=total-filled;
+    btn.textContent=`${left} evento${left!==1?'s':''} por colocar…`;
+  }
+}
+
+// Touch drag — scroll-safe long-press implementation
+// Tap = select card for tap-to-place; long-press (300ms) = activate drag ghost
+// Vertical scroll is NEVER blocked unless ghost is already active.
+let touchOffsetX=0,touchOffsetY=0,touchStartX=0,touchStartY=0;
+let touchDragging=false;
+let longPressTimer=null;
+const LONG_PRESS_MS=300;
+const CANCEL_THRESHOLD=12;
+
+function onTouchStart(e){
+  const card=e.currentTarget;
+  if(card.classList.contains('placed'))return;
+  const t=e.touches[0];
+  touchStartX=t.clientX;
+  touchStartY=t.clientY;
+  touchDragging=false;
+  dragSrc=card;
+  const rect=card.getBoundingClientRect();
+  touchOffsetX=t.clientX-rect.left;
+  touchOffsetY=t.clientY-rect.top;
+  longPressTimer=setTimeout(()=>{
+    if(!dragSrc)return;
+    touchDragging=true;
+    clearSelection();
+    const r=dragSrc.getBoundingClientRect();
+    ghostEl=dragSrc.cloneNode(true);
+    ghostEl.style.cssText=`position:fixed;z-index:9999;opacity:.88;pointer-events:none;width:${r.width}px;left:${r.left}px;top:${r.top}px;transform:scale(1.05) rotate(-1deg);transition:none;box-shadow:0 16px 32px rgba(0,0,0,.7);border-radius:13px;will-change:left,top;`;
+    document.body.appendChild(ghostEl);
+    dragSrc.classList.add('dragging');
+  },LONG_PRESS_MS);
+}
+
+function onTouchMove(e){
+  if(!dragSrc)return;
+  const t=e.touches[0];
+  const dx=t.clientX-touchStartX;
+  const dy=t.clientY-touchStartY;
+  if(!touchDragging){
+    if(Math.abs(dx)>CANCEL_THRESHOLD||Math.abs(dy)>CANCEL_THRESHOLD){
+      clearTimeout(longPressTimer);longPressTimer=null;dragSrc=null;
+    }
+    return;
+  }
+  e.preventDefault();
+  if(!ghostEl)return;
+  ghostEl.style.left=(t.clientX-touchOffsetX)+'px';
+  ghostEl.style.top=(t.clientY-touchOffsetY)+'px';
+  ghostEl.style.display='none';
+  const el=document.elementFromPoint(t.clientX,t.clientY);
+  ghostEl.style.display='';
+  document.querySelectorAll('.tl-slot').forEach(s=>s.classList.remove('drag-over'));
+  const slot=el?.closest('.tl-slot');
+  if(slot&&!slot.classList.contains('filled'))slot.classList.add('drag-over');
+}
+
+function onTouchEnd(e){
+  clearTimeout(longPressTimer);longPressTimer=null;
+  if(!dragSrc){touchDragging=false;return;}
+  if(!touchDragging){dragSrc=null;return;}
+  document.querySelectorAll('.tl-slot').forEach(s=>s.classList.remove('drag-over'));
+  const t=e.changedTouches[0];
+  if(ghostEl)ghostEl.style.display='none';
+  const el=document.elementFromPoint(t.clientX,t.clientY);
+  if(ghostEl)ghostEl.style.display='';
+  const slot=el?.closest('.tl-slot');
+  if(slot)dropCardInSlot(dragSrc,slot);
+  dragSrc.classList.remove('dragging');
+  if(ghostEl){ghostEl.remove();ghostEl=null;}
+  dragSrc=null;touchDragging=false;
+}
+
+// ─── VERIFICAR ────────────────────────────────────────────────────────────────
+document.getElementById('btnCheck').addEventListener('click',()=>{
+  const evCount=roundCorrect.length;let correct=0;
+  document.querySelectorAll('.tl-slot').forEach((slot,i)=>{
+    const cardIdx=slotFilled[i];if(cardIdx===null)return;
+    const ev=roundEvents[cardIdx];
+    const isOk=ev.year===roundCorrect[i].year;
+    slot.classList.remove('correct','wrong');slot.classList.add(isOk?'correct':'wrong');
+    const ex=slot.querySelector('.slot-check');if(ex)ex.remove();
+    const chk=document.createElement('span');chk.className='slot-check';chk.textContent=isOk?'✅':'❌';slot.appendChild(chk);
+    if(!isOk){
+      const correctEv=roundCorrect[i];
+      const content=slot.querySelector('.slot-content');
+      const exHint=content.querySelector('.correct-hint');if(exHint)exHint.remove();
+      const hint=document.createElement('span');hint.className='correct-hint';
+      hint.textContent=`✅ Correto: ${correctEv.emoji} ${correctEv.year} — ${correctEv.text}`;
+      content.appendChild(hint);
+    }
+    if(isOk)correct++;
+  });
+  document.querySelectorAll('.ev-card').forEach(c=>c.classList.add('revealed'));
+  const allCorrect=correct===evCount;
+  const pts=allCorrect?(diff===1?100:diff===2?150:200):Math.round((correct/evCount)*(diff===1?60:diff===2?100:140));
+  score+=pts;totalCorrect+=correct;
+  roundsData.push({events:roundCorrect,correct,total:evCount});
+  const fb=document.getElementById('feedbackRow');
+  if(allCorrect){fb.textContent=`🎉 Perfeito! +${pts} pontos!`;fb.className='ok';sndPerfect();vbDance();spawnFloat(`+${pts} ⭐`,'#f0c040');launchConfetti();}
+  else if(correct>0){fb.textContent=`${correct}/${evCount} corretos! +${pts} pontos`;fb.className=correct>=evCount/2?'ok':'ng';sndCorrect();spawnFloat(`+${pts} ⭐`,'#f0c040');}
+  else{fb.textContent='Nenhum correto! Não desistas! 💪';fb.className='ng';sndWrong();}
+  updateHUD();
+  clearSelection();
+  document.getElementById('btnCheck').disabled=true;
+  document.getElementById('btnCheck').textContent='📜 Verificado!';
+  document.getElementById('tlSlots').style.pointerEvents='none';
+  document.getElementById('cardsZone').style.pointerEvents='none';
+  setTimeout(()=>{
+    currentRound++;
+    if(currentRound>=totalRounds){endGame();}
+    else{const fact=factQueue.shift();fact?showFact(fact,buildRound):buildRound();}
+  },3000);
+});
+
+// ─── FACTO ────────────────────────────────────────────────────────────────────
+function showFact(fact,callback){
+  document.getElementById('factEmoji').textContent=fact.emoji;
+  document.getElementById('factTitle').textContent='Sabias que…? — '+fact.title;
+  document.getElementById('factText').textContent=fact.text;
+  document.getElementById('factMod').style.display='flex';
+  onFactDone=callback;
+}
+function closeFact(){document.getElementById('factMod').style.display='none';if(onFactDone){onFactDone();onFactDone=null;}}
+
+// ─── FIM ──────────────────────────────────────────────────────────────────────
+function endGame(){
+  document.getElementById('gameArea').style.display='none';
+  document.getElementById('vbCompanion').style.display='none';
+  const elapsed=Math.floor((Date.now()-gameStartTime)/1000);
+  const m=Math.floor(elapsed/60),s=elapsed%60;
+  const pct=Math.round((totalCorrect/totalEvents)*100);
+  let title,emoji,vbMsg;
+  if(pct>=90){title='Historiador Brilhante! 🏆';emoji='🏆';vbMsg='Incrível! 🏆<br>Tal como Drummond,<br>guardas a memória<br>da tua ilha!';sndWin();launchConfetti();}
+  else if(pct>=70){title='Excelente! 🌟';emoji='📜';vbMsg='Muito bem! 📜<br>Drummond ficaria<br>orgulhoso de ti!';sndCorrect();}
+  else if(pct>=50){title='Muito bem! 👍';emoji='⭐';vbMsg='Boa tentativa! 👍<br>Revê os eventos<br>que erraste!';sndCorrect();}
+  else{title='Continua a estudar! 💪';emoji='🔄';vbMsg='Não desistas! 💪<br>Revê a história<br>de Drummond!';}
+  document.getElementById('endTitle').textContent=title;
+  document.getElementById('endEmoji').textContent=emoji;
+  document.getElementById('endScore').textContent=score+' pts';
+  document.getElementById('esPct').textContent=pct+'%';
+  document.getElementById('esRounds').textContent=totalRounds+'/'+totalRounds;
+  document.getElementById('esTime').textContent=m+':'+(s<10?'0':'')+s;
+  document.getElementById('endTxt').textContent='✅ '+totalCorrect+' eventos certos de '+totalEvents+' no total';
+  document.getElementById('endVbMsg').innerHTML=vbMsg;
+  document.getElementById('endMod').style.display='flex';
+}
+
+// ─── REVISÃO ──────────────────────────────────────────────────────────────────
+function showReview(){
+  const pool=CYCLE_CONFIG[diff].pool;
+  const sorted=[...pool].sort((a,b)=>a.year-b.year);
+  const list=document.getElementById('reviewList');list.innerHTML='';
+  sorted.forEach((ev,i)=>{
+    const item=document.createElement('div');item.className='review-item';
+    item.innerHTML=`<span class="ri-num">${i+1}.</span><span class="ri-emoji">${ev.emoji}</span><div class="ri-body"><div class="ri-year">${ev.year}</div><div class="ri-text">${ev.text}</div></div>`;
+    list.appendChild(item);
+  });
+  document.getElementById('endMod').style.display='none';
+  document.getElementById('reviewMod').style.display='flex';
+}
+function closeReview(){document.getElementById('reviewMod').style.display='none';document.getElementById('endMod').style.display='flex';}
+
+// ─── HUD ──────────────────────────────────────────────────────────────────────
+function updateHUD(){
+  document.getElementById('scoreTxt').textContent='⭐ '+score;
+  document.getElementById('roundTxt').textContent='Ronda '+(currentRound+1)+'/'+totalRounds;
+  document.getElementById('progBar').style.width=((currentRound/totalRounds)*100)+'%';
+}
+
+// ─── VANBERTO ─────────────────────────────────────────────────────────────────
+let vbT=null;
+function vbSay(msg){const el=document.getElementById('vbMsg');if(el){el.innerHTML=msg;clearTimeout(vbT);vbT=setTimeout(()=>el.innerHTML='Ordena os eventos<br>de Drummond! 📜',7000);}}
+function vbDance(){const r=document.getElementById('vbBot');if(!r)return;r.style.animation='vbd .85s ease';setTimeout(()=>r.style.animation='vbf 3s ease-in-out infinite',900);}
+
+// ─── FLOAT SCORE ──────────────────────────────────────────────────────────────
+function spawnFloat(txt,color){
+  const el=document.createElement('div');el.className='float-txt';
+  el.style.color=color||'#f0c040';el.style.left='50%';el.style.top='40%';
+  el.style.transform='translateX(-50%)';el.textContent=txt;
+  document.body.appendChild(el);setTimeout(()=>el.remove(),950);
+}
+
+// ─── CONFETTI ─────────────────────────────────────────────────────────────────
+function launchConfetti(n=100){
+  const canvas=document.getElementById('confettiCanvas');
+  const ctx=canvas.getContext('2d');
+  canvas.width=window.innerWidth;canvas.height=window.innerHeight;
+  const colors=['#f0c040','#c8860a','#7a5200','#5dba6c','#e8d090','#ffd700','#c8a060','#38bdf8'];
+  const pieces=[];
+  for(let i=0;i<n;i++)pieces.push({x:Math.random()*canvas.width,y:Math.random()*canvas.height*-1-20,w:Math.random()*8+4,h:Math.random()*5+3,color:colors[Math.floor(Math.random()*colors.length)],vy:Math.random()*3+2,vx:(Math.random()-.5)*2,rot:Math.random()*360,rv:(Math.random()-.5)*8,opacity:1});
+  let frame=0;
+  function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);let alive=false;
+    pieces.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.rot+=p.rv;if(frame>80)p.opacity=Math.max(0,p.opacity-.018);if(p.opacity<=0)return;alive=true;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot*Math.PI/180);ctx.globalAlpha=p.opacity;ctx.fillStyle=p.color;ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h);ctx.restore();});
+    frame++;if(alive&&frame<200)requestAnimationFrame(draw);else ctx.clearRect(0,0,canvas.width,canvas.height);
+  }
+  requestAnimationFrame(draw);
+}
+
+// ─── BOTÕES ───────────────────────────────────────────────────────────────────
+document.getElementById('btnSnd').addEventListener('click',()=>{sndOn=!sndOn;document.getElementById('btnSnd').textContent=sndOn?'🔊':'🔇';});
+document.getElementById('btnHome').addEventListener('click',showStart);
+
+// INIT
+showStart();
+window.speechSynthesis?.getVoices?.();
+
+// ─── INSTRUÇÃO DINÂMICA ───────────────────────────────────────────────────────
+function updateInstrLayout(){
+  const isWide=window.innerWidth>=880;
+  document.getElementById('instrBox').textContent=
+    isWide
+      ? 'Arrasta os cartões para a linha do tempo à direita ➡️  (ou clica num cartão e depois num slot)'
+      : 'Arrasta os cartões para baixo ⬇️  (ou toca num cartão e depois num slot)';
+  document.getElementById('tlHeader').textContent=
+    isWide ? '📋 Coloca aqui os eventos por ordem cronológica'
+           : '⬇️ Coloca aqui os eventos por ordem cronológica';
+}
+updateInstrLayout();
+window.addEventListener('resize',updateInstrLayout);
+</script>
+</body>
+</html>
